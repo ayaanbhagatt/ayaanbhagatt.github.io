@@ -18,3 +18,5 @@ permalink: /projects/
 ## [arduino horror game]({{ '/arduino-horror-game/' | relative_url }})
 
 ## [backpack design process]({{ '/backpack-design-process/' | relative_url }})
+
+## [3D Scanner Progress Log]({{ '/3d-scanner-progress/' | relative_url }})
