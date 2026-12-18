@@ -4,70 +4,89 @@ title: 3D Scanner
 permalink: /3d-scanner-progress/
 ---
 
+{% include navigation.html %}
+{% include eye-background.html %}
+
+<style>
+#main_content .scanner-entry { max-width: 740px; margin: 2rem auto 4rem; font-size: clamp(18px, 2vw, 21px); line-height: 1.5; overflow-wrap: anywhere; }
+.scanner-entry h1, .scanner-entry h2 { line-height: 1.15; margin: 1.4em 0 .5em; }
+.scanner-entry p { margin: 0 0 1em; }
+.scanner-entry figure { margin: 1.5em auto; text-align: center; }
+.scanner-entry figure img, .scanner-entry figure video { display: block; width: 100%; height: auto; margin: 0 auto; }
+.scanner-entry figcaption { font-size: .82em; line-height: 1.35; margin: .6em auto 0; }
+.scanner-entry pre { overflow-x: auto; font-size: .85em; line-height: 1.45; }
+</style>
+
+<div class="scanner-entry" markdown="1">
+
 # 3d scanner
 
-The first time I got a 3D graph to show up on my computer I was pretty excited, and then I realized that if I showed someone the graph and asked them what we scanned, I honestly had no idea if they could tell. By the end of the four weeks Patrick, Sam and I got our scanner to plot 229 points from a roll of blue tape. The part I was most interested in was what would happen when the sensor pointed straight through the hole.
+Over the past four weeks, Patrick, Sam and I worked on building a 3D scanner using two stepper motors, an Arduino Uno and an infrared distance sensor. I had already made a [spinning scanner](/spinning-scanner/) that printed out distances. This time I wanted to be able to put something in front of the scanner, run one Python file and see the shape of the object on my computer.
 
-## week 1 · getting a distance
+## week 1
 
-With my [spinning scanner](/spinning-scanner/) I could already get a motor to turn and print a bunch of numbers. Originally our idea for this project was to rotate the object and stack scans taken at different heights. At the time we had one motor working and could get readings from our sensor. The issue was that if I had a list of distances, even if every single one was right, I still had no idea where to put them on a graph.
+Our original idea was to rotate the object, scan it at different heights and stack those scans on top of each other. At this point we had one motor working and could get readings from our sensor. My main issue was figuring out how to keep track of where each reading came from. I could have a whole list of distances and still have no idea where to put a single point.
 
-We used a Sharp 2Y0A21 infrared sensor connected to A0 on our Arduino Uno. What I got back from `analogRead(A0)` was a number between 0 and 1023. To get a voltage we multiplied that number by 5 and divided by 1023. The slightly annoying part was that doubling the voltage didn't mean the object was twice as close. We used the approximation `distance = 33.895 / voltage - 4.737` in Python to get centimeters and kept estimates between 10 and 80 cm.
+We connected a Sharp 2Y0A21 sensor to A0. The Arduino gave us a number from 0 to 1023, which we multiplied by 5 and divided by 1023 to get the voltage. I initially thought converting that to centimeters would be just as straightforward. If you look at the graph in the [sensor datasheet](https://global.sharp/products/device/lineup/data/pdf/datasheet/gp2y0a21yk_e.pdf), the voltage drops a lot faster up close than it does farther away. We ended up using `33.895 / voltage - 4.737` to approximate the distance in centimeters and kept readings between 10 and 80 cm.
 
-## week 2 · why does it only work when I press R?
+## week 2
 
-We ended up keeping the object still. The bottom stepper motor turns the whole setup left and right (pan), and the one mounted sideways tilts the sensor up and down. That way I could keep track of where we were looking by counting how many steps each motor had taken from the center. Each motor had an A4988 driver. One pin tells the driver which direction to go and the other gets a pulse every time you want it to take a step.
+We ended up leaving the object in place and moving the sensor instead. The bottom motor turns the whole assembly left and right (pan) and the second motor tilts the sensor up and down. This made the math easier for me since I could use the number of steps each motor took from the starting position to figure out where the sensor was pointing.
 
-<figure style="margin:1.5em auto;max-width:390px">
-  <img src="/scanner-assembly.webp" alt="Sharp sensor on a metal bracket attached to the horizontal tilt motor, above the pan motor" style="width:100%;height:auto">
-  <figcaption>The bottom motor has to turn everything above it, including the other motor.</figcaption>
+<figure style="max-width:380px">
+  <img src="/scanner-assembly.webp" alt="The tilt motor and Sharp sensor mounted above the pan motor on a metal bracket">
+  <figcaption>Our setup with the sensor mounted directly on the tilt motor.</figcaption>
 </figure>
 
-For a while I was convinced the tilt motor wasn't working. Then I pressed R in the motor test and it moved. I think that was more confusing than when it didn't move at all. We had the connections reversed, so I had to check which wire was actually going to STEP and which was going to DIR. We ended up using pin 6 for STEP and 5 for DIR on tilt, and 3 and 2 respectively on pan. Running that little test saved me from trying to debug the entire scanner every time I wanted to see one motor move.
+I spent a decent amount of time trying to figure out why the tilt motor wasn't working. What helped was running a separate motor test. When I pressed R, the motor actually moved, so I went back and checked the connections. Each A4988 driver has a DIR pin that sets the direction and a STEP pin that takes a pulse to move the motor. We had those reversed for tilt. Our working setup used pin 6 for STEP and 5 for DIR on tilt, and 3 for STEP and 2 for DIR on pan.
 
-## week 3 · where does one dot go?
+## week 3
 
-I wanted to be able to run one Python file and have the whole thing go on its own. We pointed the sensor level at the middle of the object and used that as zero. Python finds the Arduino over USB and sends `INFO` to check that it's talking to the scanner. Once it sends `SCAN`, the Arduino moves across a row, tilts one step and comes back the other way. At each stop it waits 150 milliseconds, takes seven readings and picks the middle one after sorting them so one weird reading has less of an effect. It sends the pan steps, tilt steps and voltage back together on one line over serial at 115200 baud.
+I set up the scan so wherever the sensor was pointing when we started became the center. We aimed it straight ahead at the object and ran the Python script. Python finds the Arduino over USB, sends `INFO` to check that it's connected to our scanner and sends `SCAN` to start. The Arduino moves across a row, tilts up one step and scans back in the opposite direction. At each position it waits 150 milliseconds, takes seven readings and uses the median so one bad reading has less of an effect. It sends the pan position, tilt position and voltage back together on one line over serial.
 
-The way I figured out the math was to imagine the sensor pointing straight ahead at something 20 cm away. That's just (0, 0, 20). Now imagine tilting it up 30 degrees and still reading 20 cm. The point is 10 cm higher because 20 times sin(30°) is 10. It's also only about 17.3 cm forward. That was the part I had to account for before splitting up the remaining distance into left or right and forward. In Python, with both angles converted to radians, it looks like this.
+The easiest way for me to think about the math was to start with something 20 cm straight ahead. On my graph that would be (0, 0, 20). If the sensor tilted up 30 degrees and still read 20 cm, the point would now be 10 cm higher and only about 17.3 cm forward. I used that same idea twice, first to find the height and then to split the remaining horizontal distance into how far right and how far forward the point was.
 
-```python
+~~~python
 horizontal = distance * cos(tilt)
 x = horizontal * sin(pan)
 y = distance * sin(tilt)
 z = horizontal * cos(pan)
-```
+~~~
 
-Doing that once gives you a dot. Repeating it for every position gives you a point cloud. Python plots the points in Matplotlib as they come in and saves the scan as CSV and PLY files so we can look at it again without running the motors.
+Python converts the angles to radians before doing this calculation. Matplotlib adds each point to the graph as the data comes in. Together those points form a point cloud, which we also saved as CSV and PLY files.
 
-## week 4 · scanning a roll of tape
+## week 4
 
-We tried a grid of 13 by 7 positions, which sounds like a decent amount until you realize you only have seven rows to show the entire height of something. We went up to 21 by 11 and actually ran all 231 positions. With the motors still moving one step at a time, that let us see more of what was around the center. The spacing between adjacent readings stayed the same.
+Our first 91-position setup only had seven rows of 13 points each. It was hard to tell what we had scanned, so we increased it to 21 positions across and 11 rows. We ran all 231 positions on a roll of blue tape. The motors still moved one step at a time, so we covered a larger area without getting the points any closer together.
 
-<figure style="margin:1.5em auto;max-width:340px">
-  <video controls playsinline preload="metadata" style="width:100%;height:auto" aria-label="Scanner aimed at a blue tape roll and the graph updating on my laptop" src="/tape-demo.mp4"></video>
-  <figcaption>We stood the tape up so the sensor could see through the middle. The base stayed in one spot.</figcaption>
+<figure style="max-width:320px">
+  <video controls playsinline preload="metadata" src="/tape-demo.mp4" aria-label="The scanner moving in front of the upright tape roll and the live plot on my laptop"></video>
+  <figcaption>We stood the roll upright so the sensor could see through it.</figcaption>
 </figure>
 
-<figure style="margin:1.5em auto;max-width:720px">
-  <img src="/tape-scan.webp" alt="Rotated 3D scatter plot of the tape scan showing 229 points from 231 samples, with a gap near the center" style="width:100%;height:auto">
-  <figcaption>Our finished scan. Python kept 229 of the 231 measurements.</figcaption>
+<figure style="max-width:620px">
+  <img src="/tape-scan.webp" alt="Our 3D plot with a gap near the center of the points from the tape scan">
+  <figcaption>Python plotted 229 of the 231 samples.</figcaption>
 </figure>
 
-I can make out a gap near the middle, but I wouldn't have guessed it was tape just from looking at this. What I hadn't really thought about was that the sensor can look through the hole and pick up something behind the roll. That would still be a perfectly valid reading. The two readings we filtered out don't tell us where the hole is. If I did this again I'd move the background farther back and scan the same roll twice to see which points moved. I'd also measure how far each motor actually turns. I used an estimate of 200 pulses per revolution, so if that's off, the whole shape can get stretched even when the distances are right.
+I can see a gap in the middle, but I honestly don't think I could've identified the tape from the graph alone. One thing I hadn't considered was that the sensor could pick up whatever was behind the hole and still give us a valid distance. If I did this again I'd scan the tape twice and move just the background between scans to see which points changed. I'd also check our estimate of 200 pulses per revolution on each motor. If that's off, every angle I used in the math is off too.
 
 ## groupwork
 
-Patrick and Sam did most of the physical build, including the wiring and mounting the motors and sensor together. I took the lead on the code, laid out how the two programs would work together and worked out the math for the point cloud. The tilt problem was probably the best example of where our parts overlapped. I could change a pin number in a couple seconds, but I needed to know where the other end of that wire went for the change to mean anything.
+Patrick and Sam handled most of the wiring and figured out how to mount the two motors and sensor together. I took the lead on the code. I laid out how the Arduino and Python programs would communicate and worked out the math for the point cloud. The tilt issue was where our work overlapped the most. I needed to know exactly how they'd connected the driver to tell whether the pins in my code made sense.
 
 ## classroom community
 
-We showed other groups how we put the scanner together and how we constructed our point field. The easiest way for me to explain it was to follow one reading from the sensor to the graph. If two readings are both 20 cm, they can still end up on completely different sides of the graph depending on which way the motor was facing. That's why we kept the two motor positions on the same line as the reading. It's also what I wish I'd understood when I was staring at a list of numbers in the first week.
+We showed other groups how we put the scanner together and how we built our point field. I explained why we kept the motor positions with each reading. Two points can both be 20 cm away and end up on opposite sides of the graph. Following one measurement from the sensor to the screen made it a lot easier to explain what the code was doing.
 
 ## resources + AI use
 
-I started with the class files `move_and_read.ino` and `read_sensor_and_plot.py`. I used [Pololu's A4988 guide](https://www.pololu.com/product/1182) for the driver connections. The [Sharp datasheet](https://global.sharp/products/device/lineup/data/pdf/datasheet/gp2y0a21yk_e.pdf) shows the voltage curve, and the references for [pySerial](https://pyserial.readthedocs.io/en/latest/pyserial_api.html) and [Matplotlib's 3D scatter plot](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.mplot3d.axes3d.Axes3D.scatter.html) cover the two main parts of the Python program.
+I built on the starter files `move_and_read.ino` and `read_sensor_and_plot.py`. I used [Pololu's A4988 guide](https://www.pololu.com/product/1182) for the driver connections. The [pySerial documentation](https://pyserial.readthedocs.io/en/latest/pyserial_api.html) and [Matplotlib scatter plot reference](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.mplot3d.axes3d.Axes3D.scatter.html) cover how Python reads and displays the measurements.
 
-I used [ChatGPT](https://chatgpt.com/) and Codex to help write and debug both programs. I gave ChatGPT my Arduino sketch, the pins we were using and the sensor model, and asked it to build on the starter files using my plan for the scan and the math. When tilt didn't move I asked for a separate motor test and told it what happened when I pressed R. I also had it help with connection bugs because the USB port name on my Mac kept changing. It wrote the code to look for the board and check its reply automatically. I sent screenshots of the graphs back, asked it to simplify the code so I could follow it and had it expand the grid from 91 to 231 positions. We tested those changes on our hardware. I also used AI to organize and draft this entry from my notes and our conversation, pick the photos and video, and format it for my site.
+I used [ChatGPT](https://chatgpt.com/) and Codex to help write and debug both programs. I gave ChatGPT my sketch, pin assignments, sensor model and plan for the math. I asked it to add the second motor and write a separate test when tilt wasn't working. I described what happened when I pressed R so we could narrow down the problem. The USB port name on my Mac also kept changing, so I had it write the part that finds the Arduino and checks its response automatically.
+
+I sent it screenshots of the scans, asked it to simplify parts of the code I was having trouble following and had it expand the grid to 231 positions. We tested the changes on the actual scanner. I also used AI to help draft and edit this journal from my notes and our conversation, select the media and format the page for my site.
 
 [Download our Arduino and Python code](/pan-tilt-code.zip)
+
+</div>
